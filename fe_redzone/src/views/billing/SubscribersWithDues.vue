@@ -25,6 +25,7 @@ const month = ref(businessDate().slice(0, 7) + "-01")
 const money = peso
 
 let requestNumber = 0
+let refreshTimer
 const load = async () => {
   const request = ++requestNumber
   loading.value = true
@@ -79,8 +80,23 @@ const sortIcon = (column) => {
   return sortDir.value === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down'
 }
 
-onBeforeUnmount(() => { debouncedLoad.cancel(); requestNumber++ })
-onMounted(load)
+const refreshWhenVisible = () => {
+  if (document.visibilityState === 'visible' && !loading.value) load()
+}
+
+onBeforeUnmount(() => {
+  clearInterval(refreshTimer)
+  document.removeEventListener('visibilitychange', refreshWhenVisible)
+  window.removeEventListener('focus', refreshWhenVisible)
+  debouncedLoad.cancel()
+  requestNumber++
+})
+onMounted(() => {
+  refreshTimer = setInterval(refreshWhenVisible, 30000)
+  document.addEventListener('visibilitychange', refreshWhenVisible)
+  window.addEventListener('focus', refreshWhenVisible)
+  load()
+})
 </script>
 
 <template>
@@ -89,6 +105,7 @@ onMounted(load)
     <p class="px-4 pt-4 mb-0">Prepare billing statements and statements of account for active and disconnected subscriptions. For collection follow-up, use <RouterLink to="/account-reports?type=overdue">Overdue accounts</RouterLink>.</p>
     <div class="px-4 pt-4 d-flex flex-column flex-md-row gap-3 align-center justify-space-between mb-2">
       <div class="d-flex flex-wrap gap-3 align-center">
+        <VBtn variant="outlined" prepend-icon="bx-refresh" :loading="loading" @click="load">Refresh payments</VBtn>
         <VTextField
           v-model="search"
           label="Search (subscriber, email, plan)"
@@ -123,7 +140,7 @@ onMounted(load)
             <th tabindex="0" @keydown.enter.prevent="setSort('monthly_fee')" @keydown.space.prevent="setSort('monthly_fee')" @click="setSort('monthly_fee')" class="sortable-header">Monthly Fee <VIcon size="16" class="ms-1">{{ sortIcon('monthly_fee') }}</VIcon></th>
             <th>Add-ons</th>
             <th>Credits</th>
-            <th>Payments</th>
+            <th>Payments received</th>
             <th tabindex="0" @keydown.enter.prevent="setSort('total_due')" @keydown.space.prevent="setSort('total_due')" @click="setSort('total_due')" class="sortable-header">Total Due <VIcon size="16" class="ms-1">{{ sortIcon('total_due') }}</VIcon></th>
             <th class="text-end">Actions</th>
           </tr>
@@ -150,9 +167,13 @@ onMounted(load)
             <td>{{ money(d.monthly_fee) }}</td>
             <td>{{ money(d.addons_amount) }}</td>
             <td>-{{ money(d.credits_amount) }}</td>
-            <td>-{{ money(d.payments_amount) }}</td>
+            <td class="text-success">
+              <strong>{{ d.payments_amount > 0 ? '\u2212' : '' }}{{ money(d.payments_amount) }}</strong>
+              <div v-if="d.payments_amount > 0" class="text-caption">Received this billing month</div>
+            </td>
             <td>
               <strong>{{ money(d.total_due) }}</strong>
+              <div><VChip size="small" :color="d.total_due <= 0 ? 'success' : 'warning'" variant="tonal">{{ d.total_due <= 0 ? 'Paid' : (d.payments_amount > 0 ? 'Partially paid' : 'Unpaid') }}</VChip></div>
             </td>
 
             <td class="text-end">

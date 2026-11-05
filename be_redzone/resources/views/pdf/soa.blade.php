@@ -272,6 +272,10 @@
                         <td>VAT </td>
                         <td style="text-align:right;">P0.00</td>
                     </tr>
+                    <tr>
+                        <td>Payments received this billing month</td>
+                        <td style="text-align:right;"><span style="font-family: DejaVu Sans, sans-serif;">&#8722;&#8369;{{ number_format($soa['payments_amount'], 2) }}</span></td>
+                    </tr>
                 </tbody>
                 <tfoot>
                     <tr>
@@ -322,6 +326,10 @@
             <tr>
                 <td><strong>Current Charges:</strong></td>
                 <td>P{{ number_format($soa['current_bill'], 2) }}</td>
+            </tr>
+            <tr>
+                <td><strong>Payments Received:</strong></td>
+                <td><span style="font-family: DejaVu Sans, sans-serif;">&#8722;&#8369;{{ number_format($soa['payments_amount'], 2) }}</span></td>
             </tr>
             <tr>
                 <td><strong>Total Due:</strong></td>

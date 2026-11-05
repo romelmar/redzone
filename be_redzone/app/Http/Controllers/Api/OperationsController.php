@@ -19,8 +19,8 @@ class OperationsController extends Controller
             $calc['total_due'] = 0;
             $calc['previous_balance'] = 0;
         }
-        $calc['overdue'] = $sub->dueDateForMonth($date)->lt($date) ? $calc['total_due']
-            : max(0, $calc['previous_balance'] - $calc['payments_total'] - $calc['outage_credit']);
+        $calc['overdue'] = !$sub->active ? 0 : ($sub->dueDateForMonth($date)->lt($date) ? $calc['total_due']
+            : max(0, $calc['previous_balance'] - $calc['payments_total'] - $calc['outage_credit']));
         return $calc;
     }
 

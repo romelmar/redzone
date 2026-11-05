@@ -85,6 +85,32 @@ class OperationsTest extends TestCase
             ->assertJsonPath('upcoming_count', 1)->assertJsonPath('outstanding_balance', 375);
     }
 
+    public function test_disconnected_subscriptions_are_excluded_from_overdue_computations(): void
+    {
+        $active = $this->setupAccount();
+        $disconnected = Subscription::create(['subscriber_id' => $active->subscriber_id,
+            'plan_id' => $active->plan_id, 'start_date' => '2026-08-01',
+            'active' => false, 'deactivated_at' => '2026-08-20']);
+
+        // Cover both carried balances before the due date and balances after it.
+        foreach (['2026-09-01', '2026-09-08'] as $date) {
+            $expectedOverdue = $date === '2026-09-08' ? 500 : 0;
+            $this->getJson('/api/operations/dashboard?date='.$date)->assertOk()
+                ->assertJsonPath('overdue_total', $expectedOverdue)
+                ->assertJsonPath('overdue_count', $expectedOverdue > 0 ? 1 : 0)
+                ->assertJsonPath('outstanding_balance', 1000);
+            $this->getJson('/api/operations/accounts?type=overdue&date='.$date)->assertOk()
+                ->assertJsonPath('total', $expectedOverdue > 0 ? 1 : 0)
+                ->assertJsonPath('overdue_total', $expectedOverdue);
+            $this->getJson('/api/operations/accounts?type=disconnected&date='.$date)->assertOk()
+                ->assertJsonPath('data.0.subscription_id', $disconnected->id)
+                ->assertJsonPath('data.0.overdue', 0)
+                ->assertJsonPath('balance_total', 500);
+            $this->getJson('/api/operations/accounts?type=both&date='.$date)->assertOk()
+                ->assertJsonPath('overdue_total', $expectedOverdue);
+        }
+    }
+
     public function test_operations_endpoints_require_authentication(): void
     {
         foreach (['dashboard', 'reconciliation', 'payment-audits'] as $path) {
@@ -131,7 +157,7 @@ class OperationsTest extends TestCase
             'start_date' => '2026-09-01', 'active' => false, 'deactivated_at' => now()]);
         Payment::create(['subscription_id' => $disconnected->id, 'amount' => 500, 'payment_date' => '2026-09-08', 'payment_type' => 'payment']);
         $sub->update(['active' => false, 'deactivated_at' => now()]);
-        foreach (['overdue' => 17, 'disconnected' => 2, 'both' => 18] as $type => $count) {
+        foreach (['overdue' => 16, 'disconnected' => 2, 'both' => 18] as $type => $count) {
             $pdf = \Mockery::mock(\Barryvdh\DomPDF\PDF::class);
             $pdf->shouldReceive('setPaper')->with('a4', 'landscape')->once()->andReturnSelf();
             $pdf->shouldReceive('stream')->once()->andReturn(response('PDF verified'));

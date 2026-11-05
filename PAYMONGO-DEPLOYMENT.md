@@ -2,6 +2,19 @@
 
 Redzone uses PayMongo v2 Hosted Checkout for full current account balances, initially GCash. Private links open `/pay#TOKEN`; the fragment is not sent to the frontend host. Public API access uses the bearer token. Masked subscriber details are shown. QR codes are rendered locally using BaconQrCode; no external QR service sees payment links.
 
+## Redzone live deployment
+
+The confirmed production frontend is `https://redzone.rosnel-partnership.com`. The existing backend configuration points to `https://api.rosnel-partnership.com`; confirm the backend before registering a live webhook.
+
+1. In the PayMongo merchant dashboard, complete business verification, activate GCash, and configure the payout destination.
+2. Configure the production backend environment with `FRONTEND_URL=https://redzone.rosnel-partnership.com`, `PAYMONGO_ENABLED=true`, `PAYMONGO_MODE=live`, the merchant's live secret API key in `PAYMONGO_SECRET_KEY`, and `PAYMONGO_PUBLIC_URL=https://redzone.rosnel-partnership.com`. Keep keys on the server, outside source control.
+3. Register a separate live webhook for `checkout_session.payment.paid` at `https://api.rosnel-partnership.com/api/webhooks/paymongo`. Save its signing secret as `PAYMONGO_WEBHOOK_SECRET` on the production backend.
+4. Deploy the frontend and backend together, apply pending migrations after backing up production, clear the configuration cache, and run the Laravel scheduler every minute. Set `APP_DEBUG=false` and `TELESCOPE_ENABLED=false`.
+5. Use a separate production database. Sandbox payments are real ledger entries in the test database; do not copy test payment records into production or switch the local sandbox database to live mode.
+6. Verify production configuration and webhook delivery before enabling customer payment links. Perform a small authorized real payment, then verify exactly one payment record and the updated statement balance. Confirm the payout separately in PayMongo.
+
+The local Cloudflare quick tunnel is temporary and is not the production payment URL. Existing test links remain test links and must not be reused as live checkout requests.
+
 ## Configure a test deployment
 
 Use a separate test database: verified sandbox payments create normal payment records and reduce balances. Never test against customer production data. Do not put secret keys in frontend variables or paste them into chat.
