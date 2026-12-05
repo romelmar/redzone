@@ -1,12 +1,12 @@
 # Redzone online payments
 
-Redzone uses PayMongo v2 Hosted Checkout for full current account balances, initially GCash. Private links open `/pay#TOKEN`; the fragment is not sent to the frontend host. Public API access uses the bearer token. Masked subscriber details are shown. QR codes are rendered locally using BaconQrCode; no external QR service sees payment links.
+Redzone uses PayMongo v2 Hosted Checkout for full current account balances, offering GCash and QR Ph for new sessions. Existing single-method sessions remain verifiable until paid or explicitly expired. Private links open `/pay#TOKEN`; the fragment is not sent to the frontend host. Public API access uses the bearer token. Masked subscriber details are shown. QR codes are rendered locally using BaconQrCode; no external QR service sees payment links.
 
 ## Redzone live deployment
 
 The confirmed production frontend is `https://redzone.rosnel-partnership.com`. The existing backend configuration points to `https://api.rosnel-partnership.com`; confirm the backend before registering a live webhook.
 
-1. In the PayMongo merchant dashboard, complete business verification, activate GCash, and configure the payout destination.
+1. In the PayMongo merchant dashboard, complete account activation, confirm QR Ph is active in Payment Methods, and configure the payout destination. Direct GCash requires separate approval; confirm GCash is active before offering it to customers. QR Ph remains a separate payment method.
 2. Configure the production backend environment with `FRONTEND_URL=https://redzone.rosnel-partnership.com`, `PAYMONGO_ENABLED=true`, `PAYMONGO_MODE=live`, the merchant's live secret API key in `PAYMONGO_SECRET_KEY`, and `PAYMONGO_PUBLIC_URL=https://redzone.rosnel-partnership.com`. Keep keys on the server, outside source control.
 3. Register a separate live webhook for `checkout_session.payment.paid` at `https://api.rosnel-partnership.com/api/webhooks/paymongo`. Save its signing secret as `PAYMONGO_WEBHOOK_SECRET` on the production backend.
 4. Deploy the frontend and backend together, apply pending migrations after backing up production, clear the configuration cache, and run the Laravel scheduler every minute. Set `APP_DEBUG=false` and `TELESCOPE_ENABLED=false`.
@@ -14,6 +14,16 @@ The confirmed production frontend is `https://redzone.rosnel-partnership.com`. T
 6. Verify production configuration and webhook delivery before enabling customer payment links. Perform a small authorized real payment, then verify exactly one payment record and the updated statement balance. Confirm the payout separately in PayMongo.
 
 The local Cloudflare quick tunnel is temporary and is not the production payment URL. Existing test links remain test links and must not be reused as live checkout requests.
+
+## Offering GCash and QR Ph
+
+Deploy the updated backend and rebuilt frontend together. No new environment variable or database migration is required for this switch. Clear Laravel's configuration cache after deployment. The webhook URL and `checkout_session.payment.paid` event stay the same.
+
+Newly created provider checkout sessions request both `gcash` and `qrph`. Ready billing links create sessions with both options the next time the subscriber pays. Existing pending GCash-only and QR Ph-only sessions keep their original amount and allowed payment methods. In Online payments, Sync it first, then use Expire to confirm expiration with PayMongo before generating a replacement payment link. Do not reset a pending or ambiguous session directly in the database. Paid GCash records retain their original method.
+
+The QR printed on Redzone bills opens a private web page; open it with a camera/browser. The QR Ph code generated inside PayMongo checkout is the payment QR scanned using GCash or another participating payment app.
+
+For QR Ph sandbox tests, use PayMongo's test simulation/test URL. Do not scan and pay the generated QR with real funds, even when using test keys. See https://docs.paymongo.com/docs/payment-acceptance-testing.
 
 ## Configure a test deployment
 
@@ -44,7 +54,7 @@ No keys, migrations against existing databases, live payments, email delivery, o
 
 - `ready → creating → pending → paid` (or `paid_review`). `review` blocks another checkout. `expired` allows staff to create a replacement.
 - New links are available for seven days. The bill is recalculated at checkout in Philippine time; an updated amount must be reviewed again. Pending sessions preserve their original snapshot and amount even when the current balance changes. Repeated clicks resume that same session.
-- Returning from PayMongo does not record payment. Signed fresh webhooks or authenticated server-to-server retrieval must verify session, reference, mode, PHP amount, GCash method and paid timestamp. Public polling provides recovery while the page is open; the scheduler handles closed pages.
+- Returning from PayMongo does not record payment. Signed fresh webhooks or authenticated server-to-server retrieval must verify session, reference, mode, PHP amount, the requested payment method (GCash or QR Ph for new sessions, restricted to the original method for legacy sessions) and paid timestamp. Public polling provides recovery while the page is open; the scheduler handles closed pages.
 - Provider payment ID, checkout ID and event key have database uniqueness constraints. Posting holds a subscription row lock, creates an audited Payment model, and updates the gateway record in the same database transaction. Ordinary manual payment creation uses that same subscription lock.
 - Gross amount is fully credited to the subscription. Provider fee and net amount are stored separately. Payments use the provider's `paid_at` date converted to Asia/Manila, including payments for older bills.
 - Concurrent cash payments are accepted. A later verified gateway payment is retained as account credit and flagged `paid_review` if it exceeds the current balance. Disconnected subscriptions remain disconnected and are flagged for reconnection review.
@@ -58,7 +68,7 @@ Expire verifies provider expiration before allowing another request. A local lin
 
 PayMongo payments are included in revenue and account history but excluded from collector cash/GCash/bank remittance reports. Record settlement only after checking the bank payout, with a payout/bank reference and date; it creates a gateway audit event and no second payment. Settlement recording is manual and immutable in this release; automated payout matching and refund handling are future work.
 
-For live rollout use `PAYMONGO_MODE=live`, a live secret key and a separate live webhook signing secret in the production deployment. Test mode is rejected when `APP_ENV=production`. Verify merchant GCash activation, then perform an authorized end-to-end payment and settlement check. Keep testing and production databases separate.
+For live rollout use `PAYMONGO_MODE=live`, a live secret key and a separate live webhook signing secret in the production deployment. Test mode is rejected when `APP_ENV=production`. Verify merchant QR Ph availability, then perform an authorized end-to-end payment and settlement check. Keep testing and production databases separate.
 
 ## Verification
 

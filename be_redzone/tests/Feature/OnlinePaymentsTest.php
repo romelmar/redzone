@@ -43,7 +43,7 @@ class OnlinePaymentsTest extends TestCase
             'livemode' => false, 'reference_number' => $link->reference, 'status' => 'active',
             'checkout_url' => 'https://checkout.paymongo.com/cs_example',
             'payments' => $paid ? [['id' => 'pay_example', 'attributes' => ['amount' => 100000, 'currency' => 'PHP',
-                'status' => 'paid', 'paid_at' => now()->timestamp, 'source' => ['type' => 'gcash'], 'livemode' => false,
+                'status' => 'paid', 'paid_at' => now()->timestamp, 'source' => ['type' => 'qrph'], 'livemode' => false,
                 'fee' => 2000, 'net_amount' => 98000]]] : [],
         ]];
     }
@@ -87,6 +87,65 @@ class OnlinePaymentsTest extends TestCase
         $this->assertDatabaseCount('payments', 0);
     }
 
+    public function test_new_checkout_requests_gcash_and_qrph(): void
+    {
+        $link = $this->link(); $this->checkout($link);
+        Http::assertSent(fn ($request) => $request->url() === 'https://api.paymongo.com/v2/checkout_sessions'
+            && $request['data']['attributes']['payment_method_types'] === ['gcash', 'qrph']);
+        $this->assertSame(['gcash', 'qrph'], $link->fresh()->snapshot['payment_methods']);
+    }
+
+    public function test_legacy_gcash_checkout_is_resumed_and_verified_without_replacement(): void
+    {
+        $link = $this->link();
+        $link->update(['status' => 'pending', 'checkout_id' => 'cs_example',
+            'checkout_url' => 'https://checkout.paymongo.com/cs_example']);
+        $this->postJson('/api/public/payments/'.Crypt::decryptString($link->token_encrypted).'/checkout',
+            ['expected_amount_centavos' => 100000])->assertOk();
+        Http::assertNothingSent();
+        $session = $this->gatewaySession($link, true);
+        $session['attributes']['payments'][0]['attributes']['source']['type'] = 'gcash';
+        $this->webhook($session)->assertOk()->assertJsonPath('paid', true);
+        $this->assertSame('gcash', Payment::first()->payment_method);
+    }
+
+    public function test_unsupported_payment_channel_does_not_credit_a_checkout(): void
+    {
+        $link = $this->link(); $this->checkout($link);
+        $session = $this->gatewaySession($link, true);
+        $session['attributes']['payments'][0]['attributes']['source']['type'] = 'card';
+        $this->webhook($session)->assertOk()->assertJsonPath('review', true);
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_new_checkout_can_post_a_direct_gcash_payment(): void
+    {
+        $link = $this->link(); $this->checkout($link);
+        $session = $this->gatewaySession($link, true);
+        $session['attributes']['payments'][0]['attributes']['source']['type'] = 'gcash';
+        $this->webhook($session)->assertOk()->assertJsonPath('paid', true);
+        $this->webhook($session)->assertOk()->assertJsonPath('duplicate', true);
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertSame('gcash', Payment::first()->payment_method);
+    }
+
+    public function test_existing_qrph_only_session_stays_restricted_to_qrph(): void
+    {
+        $link = $this->link();
+        $link->update(['status' => 'pending', 'checkout_id' => 'cs_example',
+            'checkout_url' => 'https://checkout.paymongo.com/cs_example',
+            'snapshot' => $link->snapshot + ['payment_method' => 'qrph']]);
+        $token = Crypt::decryptString($link->token_encrypted);
+        $this->postJson('/api/public/payments/'.$token.'/checkout', ['expected_amount_centavos' => 100000])->assertOk();
+        Http::assertNothingSent();
+        $session = $this->gatewaySession($link, true);
+        $session['attributes']['payments'][0]['attributes']['source']['type'] = 'gcash';
+        $this->webhook($session)->assertOk()->assertJsonPath('review', true);
+        $this->assertDatabaseCount('payments', 0);
+        $this->webhook($this->gatewaySession($link, true), 'evt_correct_method')->assertOk()->assertJsonPath('paid', true);
+        $this->assertSame('qrph', Payment::first()->payment_method);
+    }
+
     public function test_signed_payment_posts_once_updates_bill_and_protects_gateway_record(): void
     {
         $link = $this->link(); $this->checkout($link);
@@ -95,6 +154,7 @@ class OnlinePaymentsTest extends TestCase
         $this->webhook($this->gatewaySession($link, true), 'evt_second')->assertOk();
         $this->assertDatabaseCount('payments', 1);
         $payment = Payment::first();
+        $this->assertSame('qrph', $payment->payment_method);
         $this->assertSame('2026-10-20', $payment->payment_date->toDateString());
         $this->assertDatabaseHas('payment_audits', ['payment_id' => $payment->id, 'action' => 'created']);
         $this->getJson('/api/public/payments/'.Crypt::decryptString($link->token_encrypted))
@@ -122,7 +182,7 @@ class OnlinePaymentsTest extends TestCase
 
     public function test_webhook_can_arrive_before_checkout_creation_response(): void
     {
-        $link = $this->link(); $link->update(['status' => 'creating']);
+        $link = $this->link(); $link->update(['status' => 'creating', 'snapshot' => $link->snapshot + ['payment_method' => 'qrph']]);
         $this->webhook($this->gatewaySession($link, true))->assertOk()->assertJsonPath('paid', true);
         $this->assertSame('cs_example', $link->fresh()->checkout_id);
     }

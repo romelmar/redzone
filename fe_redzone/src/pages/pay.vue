@@ -63,7 +63,7 @@ function download() {
       <VProgressLinear v-if="loading" indeterminate aria-label="Loading your bill" />
       <VAlert v-if="error" type="error" variant="tonal" class="mb-4">{{ error }} <VBtn size="small" variant="text" @click="load">Refresh</VBtn></VAlert>
       <template v-if="bill">
-        <VAlert v-if="bill.mode === 'test'" type="warning" variant="tonal" class="mb-5">TEST MODE — no real money is collected. Test accounts only.</VAlert>
+        <VAlert v-if="bill.mode === 'test'" type="warning" variant="tonal" class="mb-5">TEST MODE — test accounts only. Use PayMongo’s test simulation. Do not scan and pay a QR Ph code with real funds.</VAlert>
         <div class="d-flex justify-space-between flex-wrap gap-3 mb-5"><h1 class="text-h4">Your Redzone bill</h1><VChip :color="paid ? 'success' : 'info'">{{ titles[bill.status] || bill.status }}</VChip></div>
         <p class="text-caption">{{ bill.reference }}</p>
         <dl class="bill-lines"><div><dt>Subscriber</dt><dd>{{ bill.subscriber }}</dd></div><div><dt>Plan</dt><dd>{{ bill.quote.plan }}</dd></div><div><dt>Current billing month</dt><dd>{{ bill.quote.billing_month.slice(0, 7) }}</dd></div><div><dt>Previous balance</dt><dd>{{ peso(bill.quote.previous_balance) }}</dd></div><div><dt>Monthly fee less discount</dt><dd>{{ peso(bill.quote.monthly_fee - bill.quote.discount) }}</dd></div><div><dt>Add-ons</dt><dd>{{ peso(bill.quote.addons) }}</dd></div><div><dt>Service credits</dt><dd>{{ peso(bill.quote.credits) }}</dd></div><div><dt>Payments this month</dt><dd>{{ peso(bill.quote.payments) }}</dd></div><div><dt>Due date</dt><dd>{{ bill.quote.due_date }}</dd></div></dl>
@@ -75,7 +75,8 @@ function download() {
           <p v-if="bill.status === 'creating'">Preparing your checkout. This page will refresh automatically.</p>
           <p v-if="bill.status === 'expired'">This link has expired. Request a new payment link from Redzone.</p>
           <p v-if="bill.status === 'ready' && !bill.can_pay">There is no payable balance or online payments are currently unavailable. Contact Redzone for assistance.</p>
-          <VBtn v-if="bill.can_pay" block size="large" :loading="busy" :disabled="busy" @click="checkout">{{ bill.status === 'pending' ? 'Resume secure checkout' : `Pay ${peso(amount / 100)} with GCash` }}</VBtn>
+          <p v-if="bill.can_pay && bill.status === 'ready'">Choose GCash or QR Ph on the secure checkout page. Available options depend on Redzone’s activated payment methods. Open this billing link in your browser; scan the payment QR shown by PayMongo in your payment app.</p>
+          <VBtn v-if="bill.can_pay" block size="large" :loading="busy" :disabled="busy" @click="checkout">{{ bill.status === 'pending' ? 'Resume secure checkout' : `Pay ${peso(amount / 100)} with GCash or QR Ph` }}</VBtn>
         </template>
         <p class="text-caption mt-5 mb-0">Payment status updates automatically after verification. Keep this private link secure.</p>
       </template>

@@ -82,6 +82,7 @@ class OnlinePayments
             $snapshot = $this->quote($sub);
             abort_if($snapshot['amount_centavos'] <= 0, 409, 'There is no outstanding balance.');
             abort_unless($snapshot['amount_centavos'] === $expected, 409, 'Your bill changed. Review the updated balance before paying.');
+            $snapshot['payment_methods'] = ['gcash', 'qrph'];
             $locked->update(['status' => 'creating', 'amount_centavos' => $expected,
                 'billing_month' => $snapshot['billing_month'], 'snapshot' => $snapshot]);
             return $locked;
@@ -91,7 +92,7 @@ class OnlinePayments
             $return = $this->url($link);
             $session = $this->gateway->request('POST', '/v2/checkout_sessions', ['data' => ['attributes' => [
                 'line_items' => [['name' => 'Redzone subscription bill', 'amount' => $link->amount_centavos, 'currency' => 'PHP', 'quantity' => 1]],
-                'payment_method_types' => ['gcash'], 'reference_number' => $link->reference,
+                'payment_method_types' => $link->snapshot['payment_methods'], 'reference_number' => $link->reference,
                 'success_url' => $return, 'cancel_url' => $return, 'send_email_receipt' => false, 'pass_on_fees' => false,
             ]]], $link->reference);
             $url = data_get($session, 'attributes.checkout_url');
@@ -146,7 +147,9 @@ class OnlinePayments
             $paidAt = $a['paid_at'] ?? null;
             $valid = $paid->count() === 1 && is_string(data_get($p, 'id')) && strlen($p['id']) <= 100
                 && ($a['currency'] ?? null) === 'PHP' && ($a['amount'] ?? null) === $link->amount_centavos
-                && data_get($a, 'source.type') === 'gcash'
+                // Preserve the allowed methods of existing QR Ph-only and original GCash sessions.
+                && in_array(data_get($a, 'source.type'), $link->snapshot['payment_methods'] ?? [$link->snapshot['payment_method'] ?? 'gcash'], true)
+                && in_array(data_get($a, 'source.type'), ['qrph', 'gcash'], true)
                 && (!array_key_exists('livemode', $a) || $a['livemode'] === ($link->mode === 'live'))
                 && is_int($paidAt) && $paidAt > 0 && $paidAt <= now()->timestamp + 300
                 && !Payment::withTrashed()->where('gateway_request_id', $link->id)->exists();
@@ -160,7 +163,7 @@ class OnlinePayments
                 $payment = new Payment([
                     'subscription_id' => $sub->id, 'amount' => number_format($link->amount_centavos / 100, 2, '.', ''),
                     'payment_date' => Carbon::createFromTimestamp($paidAt, 'Asia/Manila')->toDateString(),
-                    'payment_type' => 'payment', 'payment_method' => 'gcash', 'collector_name' => 'PayMongo',
+                    'payment_type' => 'payment', 'payment_method' => data_get($a, 'source.type'), 'collector_name' => 'PayMongo',
                     'remarks' => ($link->mode === 'test' ? '[TEST] ' : '').'Verified PayMongo payment / '.$link->reference,
                 ]);
                 $payment->gateway_request_id = $link->id;

@@ -349,7 +349,7 @@ onMounted(() => {
               </VChip>
             </td>
 
-            <td><small class="d-block">#{{ p.id }} / {{ p.collector_name || "Unassigned" }} / {{ p.payment_method || "unspecified" }}</small>{{ p.remarks || "—" }}</td>
+            <td><small class="d-block">#{{ p.id }} / {{ p.collector_name || "Unassigned" }} / {{ (p.payment_method === "qrph" ? "QR Ph" : p.payment_method) || "unspecified" }}</small>{{ p.remarks || "—" }}</td>
 
             <td class="text-end">
               <small v-if="p.gateway_request_id">Verified online payment</small>
