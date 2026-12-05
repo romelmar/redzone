@@ -17,7 +17,7 @@ class SmsRemindersTest extends TestCase
     {
         parent::setUp();
         $this->travelTo(Carbon::parse('2026-12-05 09:00:00', 'Asia/Manila'));
-        config(['opensms.enabled' => true, 'opensms.api_key' => 'opensms_example', 'opensms.device_id' => str_repeat('d', 24), 'paymongo.enabled' => false]);
+        config(['opensms.enabled' => true, 'opensms.include_payment_link' => false, 'opensms.api_key' => 'opensms_example', 'opensms.device_id' => str_repeat('d', 24), 'paymongo.enabled' => false]);
         Http::preventStrayRequests();
     }
 
@@ -207,16 +207,35 @@ class SmsRemindersTest extends TestCase
         $this->artisan('sms:reminders --send')->assertSuccessful(); Http::assertSentCount(1);
     }
 
-    public function test_send_includes_existing_payment_link_when_paymongo_is_configured(): void
+    public function test_send_includes_payment_link_only_when_explicitly_enabled(): void
     {
         config(['paymongo.enabled' => true, 'paymongo.mode' => 'test', 'paymongo.secret_key' => 'sk_test_example',
             'paymongo.webhook_secret' => 'test_secret', 'paymongo.public_url' => 'https://redzone.example']);
         $sub = $this->account(); $preview = $this->optIn($sub);
+        $this->assertStringNotContainsString('http', $preview['message']);
+        $this->assertStringNotContainsString('/pay#', $preview['message']);
+        $this->assertLessThanOrEqual(160, strlen($preview['message']));
+        $this->assertDatabaseCount('online_payment_requests', 0);
+        config(['opensms.include_payment_link' => true]);
+        $preview = $this->postJson($this->base($sub).'/preview')->assertOk()->json();
         $this->assertStringContainsString('https://redzone.example/pay#', $preview['message']);
         Http::fake(['opensms.dev/api/v1/messages' => Http::response(['id' => 'sms-123', 'status' => 'pending'], 200)]);
         $this->send($sub, $preview)->assertOk();
         $this->assertDatabaseCount('online_payment_requests', 1);
         Http::assertSentCount(1); // No PayMongo checkout or payment request was made.
+    }
+
+    public function test_plain_text_reminder_contains_bill_details_and_no_payment_url(): void
+    {
+        $sub = $this->account(); $preview = $this->optIn($sub);
+        $this->assertStringContainsString('balance PHP 1000.00, due 2026-12-05', $preview['message']);
+        $this->assertStringContainsString('Contact Redzone for payment options.', $preview['message']);
+        $this->assertStringNotContainsString('http', $preview['message']);
+        $this->assertLessThanOrEqual(160, strlen($preview['message']));
+        $this->assertSame(0, preg_match('/[^\x20-\x7E]/', $preview['message']));
+        Http::fake(['opensms.dev/api/v1/messages' => Http::response(['id' => 'sms-plain', 'status' => 'pending'], 202)]);
+        $this->send($sub, $preview)->assertOk();
+        Http::assertSent(fn ($request) => $request['message'] === $preview['message'] && !str_contains($request['message'], 'http'));
     }
 
     public function test_routes_require_staff_authentication(): void

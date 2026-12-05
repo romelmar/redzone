@@ -43,12 +43,12 @@ class SmsReminderService
             : (!$consent ? 'SMS reminders are off, or the phone changed. Confirm the subscriber opted in and save the preference.'
                 : ($quote['amount_centavos'] <= 0 ? 'There is no outstanding balance.' : null));
         $url = null;
-        if (!$reason && $withLink && $this->payments->gateway->configured()) {
+        if (!$reason && $withLink && config('opensms.include_payment_link', false) && $this->payments->gateway->configured()) {
             $link = $this->payments->create($subscription, auth()->id());
             $url = $this->payments->url($link);
         }
         $message = ($url && $this->payments->gateway->mode() === 'test' ? '[TEST] ' : '').'REDZONE: Subscription #'.$subscription->id.' balance PHP '.number_format($quote['amount_centavos'] / 100, 2, '.', '')
-            .', due '.$quote['due_date'].'.'.($url ? ' Pay: '.$url : ' Contact Redzone for payment options.').' If already paid, please disregard.';
+            .', due '.$quote['due_date'].'.'.($url ? ' Pay: '.$url : ' Contact Redzone for payment options.').' If paid, disregard.';
         // Bind staff approval to the current amount, phone, consent, message and Philippine date.
         $key = hash_hmac('sha256', json_encode([$subscription->id, $phone, $consent, $message,
             now('Asia/Manila')->toDateString()]), (string) config('app.key'));
