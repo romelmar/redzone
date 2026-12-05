@@ -106,6 +106,7 @@ const router = createRouter({
       path: '/',
       component: () => import('../layouts/default.vue'),
       children: [
+        { path: 'sms-reminders', component: () => import('@/pages/operations/SmsReminders.vue'), meta: { requiresAuth: true } },
         { path: 'online-payments', component: () => import('@/pages/operations/OnlinePayments.vue'), meta: { requiresAuth: true } },
         { path: 'reconciliation', component: () => import('@/pages/operations/Reconciliation.vue'), meta: { requiresAuth: true } },
         { path: 'account-reports', component: () => import('@/pages/operations/AccountReports.vue'), meta: { requiresAuth: true } },

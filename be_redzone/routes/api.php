@@ -37,6 +37,11 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 });
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/subscriptions/{subscription}/sms-reminder/preview', [\App\Http\Controllers\Api\SmsReminderController::class, 'preview'])->middleware('throttle:30,1');
+    Route::put('/subscriptions/{subscription}/sms-reminder/preference', [\App\Http\Controllers\Api\SmsReminderController::class, 'preference']);
+    Route::post('/subscriptions/{subscription}/sms-reminder', [\App\Http\Controllers\Api\SmsReminderController::class, 'send'])->middleware('throttle:10,1');
+    Route::get('/sms-reminders', [\App\Http\Controllers\Api\SmsReminderController::class, 'index']);
+    Route::post('/sms-reminders/{smsReminder}/sync', [\App\Http\Controllers\Api\SmsReminderController::class, 'sync'])->middleware('throttle:10,1');
     Route::post('/subscriptions/{subscription}/payment-link', [\App\Http\Controllers\Api\OnlinePaymentController::class, 'create'])->middleware('throttle:20,1');
     Route::get('/online-payments', [\App\Http\Controllers\Api\OnlinePaymentController::class, 'index']);
     Route::get('/online-payments/{onlinePayment}/link', [\App\Http\Controllers\Api\OnlinePaymentController::class, 'link']);

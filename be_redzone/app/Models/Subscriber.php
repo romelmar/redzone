@@ -11,6 +11,8 @@ class Subscriber extends Model
 {
     protected $fillable = ['name', 'email', 'phone', 'address'];
 
+    public function smsReminderPreference() { return $this->hasOne(SmsReminderPreference::class); }
+
     public static function createWithNextId(array $attributes): self
     {
         $connection = (new static)->getConnection();
